@@ -1,10 +1,17 @@
 """FastAPI application entry point for the Riot statistics backend."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.controllers import jogador_controller, partida_controller
 from app.database import init_db
+
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+FRONTEND_DIR = PROJECT_DIR / "frontend"
 
 app = FastAPI(
     title="Riot Stats API",
@@ -22,6 +29,7 @@ app.add_middleware(
 
 app.include_router(jogador_controller.router)
 app.include_router(partida_controller.router)
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
 @app.on_event("startup")
@@ -57,3 +65,19 @@ def health() -> dict[str, str]:
     """
     return {"status": "ok"}
 
+
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+def frontend_index() -> FileResponse:
+    """
+    Serves the decoupled frontend application shell.
+
+    Parameters:
+    ----------
+    None
+
+    Returns:
+    -------
+    FileResponse
+        The frontend index.html file rendered by the browser.
+    """
+    return FileResponse(FRONTEND_DIR / "index.html")

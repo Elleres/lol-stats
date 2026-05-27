@@ -175,6 +175,26 @@ class RiotAPIClient:
         path = f"/lol/match/v5/matches/{encoded_match_id}"
         return self._get(regional_route, path)
 
+    def get_match_timeline(self, match_id: str, regional_route: str) -> dict[str, Any]:
+        """
+        Fetches a League match timeline payload by match ID using Match-V5.
+
+        Parameters:
+        ----------
+        match_id : str
+            Riot match identifier, such as "BR1_1234567890".
+        regional_route : str
+            Riot regional route, such as "americas", "europe", "asia", or "sea".
+
+        Returns:
+        -------
+        dict[str, Any]
+            Full Match-V5 timeline payload containing frames and events.
+        """
+        encoded_match_id = quote(match_id, safe="")
+        path = f"/lol/match/v5/matches/{encoded_match_id}/timeline"
+        return self._get(regional_route, path)
+
     def _get(self, route: str, path: str, params: dict[str, Any] | None = None) -> Any:
         """
         Executes a Riot API GET request with basic retry and 429 handling.

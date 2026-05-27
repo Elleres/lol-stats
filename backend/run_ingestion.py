@@ -24,6 +24,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tag-line", required=True, help="Riot ID tag line, for example KR1.")
     parser.add_argument("--platform-route", default="br1", help="Riot platform route, for example br1.")
     parser.add_argument("--count", type=int, default=10, help="Number of recent matches to ingest.")
+    parser.add_argument(
+        "--skip-timeline",
+        action="store_true",
+        help="Skip Match-V5 timeline collection to reduce API calls.",
+    )
     return parser.parse_args()
 
 
@@ -49,10 +54,10 @@ def main() -> None:
             args.tag_line,
             args.platform_route,
             args.count,
+            not args.skip_timeline,
         )
         print(f"Ingested {len(partidas)} match records for {args.game_name}#{args.tag_line}.")
 
 
 if __name__ == "__main__":
     main()
-

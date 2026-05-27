@@ -46,6 +46,12 @@ uvicorn main:app --reload
 
 A API sobe em `http://127.0.0.1:8000`. A documentação interativa fica em `http://127.0.0.1:8000/docs`.
 
+O frontend também é servido pelo backend:
+
+```text
+http://127.0.0.1:8000/
+```
+
 ## Rodar coleta via CLI
 
 ```bash
@@ -59,7 +65,7 @@ python run_ingestion.py --game-name Faker --tag-line KR1 --platform-route kr --c
 
 ## Frontend
 
-Abra `frontend/index.html` no navegador com a API em execução. O frontend é desacoplado e consome apenas os endpoints HTTP do backend.
+Com a API em execução, acesse `http://127.0.0.1:8000/`. Os arquivos continuam desacoplados em `frontend/`, mas o FastAPI serve a página e os assets estáticos para evitar problemas de origem, CORS e URL base.
 
 ## Endpoints principais
 
@@ -68,7 +74,25 @@ Abra `frontend/index.html` no navegador com a API em execução. O frontend é d
 - `POST /jogadores/sync`
 - `GET /jogadores/{jogador_id}/resumo`
 - `GET /partidas/jogador/{jogador_id}`
+- `GET /partidas/{match_id}`
+- `GET /partidas/{match_id}/detalhes`
+- `GET /partidas/{match_id}/timeline`
 - `POST /partidas/sync`
+
+## Dados de partidas
+
+A coleta de partidas salva três níveis de dados:
+
+- `partidas`: metadados pesquisáveis da partida e o resumo do jogador rastreado, incluindo campeão, posição, KDA, farm, ouro, dano, visão, itens, fila, mapa, versão do jogo e timestamps.
+- `partida_participantes`: uma linha por participante da partida, com Riot ID, PUUID, campeão, posição, KDA, farm, ouro, dano, visão, feitiços, itens, perks, challenges, missions e payload bruto do participante.
+- `partida_times`: uma linha por time da partida, com resultado, bans, objetivos, first objective e contadores de barão, dragão, torres, inibidores, Arauto e Voidgrubs.
+- `partida_timeline_frames`: uma linha por frame da timeline da partida.
+- `partida_timeline_participant_frames`: snapshots por participante em cada frame, com ouro, nível, XP, farm, posição e damage stats.
+- `partida_timeline_events`: eventos ordenados da timeline, como kills, compras de item, objetivos, wards, torres, level-ups e fim de jogo.
+
+O payload bruto da Riot também continua salvo para preservar compatibilidade com campos novos que a API possa adicionar.
+
+Por padrão, `POST /partidas/sync` também coleta timeline. Envie `"include_timeline": false` se quiser reduzir chamadas para a Riot API.
 
 ## Notas de API Riot
 
