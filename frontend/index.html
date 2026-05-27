@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Riot Stats</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="toolbar" aria-label="Coleta de partidas">
+        <div>
+          <h1>Riot Stats</h1>
+          <p>Coleta local de jogadores e partidas via Riot ID.</p>
+        </div>
+        <form id="sync-form" class="sync-form">
+          <label>
+            Nome
+            <input name="game_name" placeholder="Faker" required minlength="3" maxlength="16" />
+          </label>
+          <label>
+            Tag
+            <input name="tag_line" placeholder="KR1" required minlength="2" maxlength="8" />
+          </label>
+          <label>
+            Região
+            <select name="platform_route">
+              <option value="br1">BR1</option>
+              <option value="na1">NA1</option>
+              <option value="euw1">EUW1</option>
+              <option value="kr">KR</option>
+            </select>
+          </label>
+          <label>
+            Partidas
+            <input name="count" type="number" value="10" min="1" max="100" />
+          </label>
+          <button type="submit">Sincronizar</button>
+        </form>
+      </section>
+
+      <section class="status-line" id="status-line">API: aguardando consulta.</section>
+
+      <section class="layout">
+        <section>
+          <h2>Jogadores</h2>
+          <div id="players" class="table-wrap"></div>
+        </section>
+        <section>
+          <h2>Partidas</h2>
+          <div id="matches" class="table-wrap"></div>
+        </section>
+      </section>
+    </main>
+    <script src="./app.js"></script>
+  </body>
+</html>
+
