@@ -121,6 +121,75 @@ function formatTeamSide(teamId) {
 }
 
 /**
+ * Formats Riot map IDs as human-readable map names.
+ *
+ * Parameters:
+ * ----------
+ * mapId : number | null | undefined
+ *   Riot map ID returned by Match-V5.
+ *
+ * Returns:
+ * -------
+ * string
+ *   Display name for the map.
+ */
+function formatMapName(mapId) {
+  const maps = {
+    11: "Summoner's Rift",
+    12: "Howling Abyss",
+    21: "Nexus Blitz",
+    22: "Teamfight Tactics",
+    30: "Arena",
+  };
+  return maps[Number(mapId)] ?? (mapId === null || mapId === undefined ? "-" : `Mapa ${mapId}`);
+}
+
+/**
+ * Formats Riot queue IDs as human-readable queue names.
+ *
+ * Parameters:
+ * ----------
+ * queueId : number | null | undefined
+ *   Riot queue ID returned by Match-V5.
+ *
+ * Returns:
+ * -------
+ * string
+ *   Display name for the queue.
+ */
+function formatQueueName(queueId) {
+  const queues = {
+    400: "Normal Draft",
+    420: "Ranked Solo/Duo",
+    430: "Normal Blind",
+    440: "Ranked Flex",
+    450: "ARAM",
+    480: "Swiftplay",
+    490: "Quickplay",
+    700: "Clash",
+    1700: "Arena",
+  };
+  return queues[Number(queueId)] ?? (queueId === null || queueId === undefined ? "-" : `Fila ${queueId}`);
+}
+
+/**
+ * Formats map and queue together for match detail display.
+ *
+ * Parameters:
+ * ----------
+ * match : object
+ *   Match payload returned by the backend.
+ *
+ * Returns:
+ * -------
+ * string
+ *   Combined map and queue label.
+ */
+function formatMapQueue(match) {
+  return `${formatMapName(match.map_id)} / ${formatQueueName(match.queue_id)}`;
+}
+
+/**
  * Formats Riot timeline event type constants.
  *
  * Parameters:
@@ -135,22 +204,22 @@ function formatTeamSide(teamId) {
  */
 function formatEventType(eventType) {
   const labels = {
-    ASCENDED_EVENT: "Ascension event",
-    BUILDING_KILL: "Building destroyed",
-    CHAMPION_KILL: "Champion kill",
-    CHAMPION_SPECIAL_KILL: "Special champion kill",
-    ELITE_MONSTER_KILL: "Elite monster killed",
-    GAME_END: "Game ended",
-    ITEM_DESTROYED: "Item destroyed",
-    ITEM_PURCHASED: "Item purchased",
-    ITEM_SOLD: "Item sold",
-    ITEM_UNDO: "Item undo",
-    LEVEL_UP: "Level up",
-    PAUSE_END: "Pause ended",
-    SKILL_LEVEL_UP: "Skill leveled",
-    TURRET_PLATE_DESTROYED: "Turret plate destroyed",
-    WARD_KILL: "Ward killed",
-    WARD_PLACED: "Ward placed",
+    ASCENDED_EVENT: "Evento Ascension",
+    BUILDING_KILL: "Estrutura destruída",
+    CHAMPION_KILL: "Abate de campeão",
+    CHAMPION_SPECIAL_KILL: "Abate especial",
+    ELITE_MONSTER_KILL: "Monstro épico abatido",
+    GAME_END: "Fim de jogo",
+    ITEM_DESTROYED: "Item destruído",
+    ITEM_PURCHASED: "Item comprado",
+    ITEM_SOLD: "Item vendido",
+    ITEM_UNDO: "Compra desfeita",
+    LEVEL_UP: "Subiu de nível",
+    PAUSE_END: "Fim da pausa",
+    SKILL_LEVEL_UP: "Habilidade evoluída",
+    TURRET_PLATE_DESTROYED: "Placa destruída",
+    WARD_KILL: "Sentinela removida",
+    WARD_PLACED: "Sentinela colocada",
   };
   if (!eventType) return "-";
   return labels[eventType] ?? eventType.toLowerCase().replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
@@ -189,6 +258,59 @@ function formatMinute(timestamp) {
  */
 function totalCs(match) {
   return (match.total_minions_killed ?? 0) + (match.neutral_minions_killed ?? 0);
+}
+
+/**
+ * Returns the visual class for win/loss rows.
+ *
+ * Parameters:
+ * ----------
+ * didWin : boolean | null | undefined
+ *   Win flag returned by the backend.
+ *
+ * Returns:
+ * -------
+ * string
+ *   CSS class name for the row state.
+ */
+function resultRowClass(didWin) {
+  if (didWin === true) return "row-win";
+  if (didWin === false) return "row-loss";
+  return "";
+}
+
+/**
+ * Sorts participants by side and common Summoner's Rift position order.
+ *
+ * Parameters:
+ * ----------
+ * participants : Array<object>
+ *   Participant rows returned by the backend.
+ *
+ * Returns:
+ * -------
+ * Array<object>
+ *   Sorted copy of the participant array.
+ */
+function sortParticipantsByTeam(participants) {
+  const positionOrder = {
+    TOP: 1,
+    JUNGLE: 2,
+    MIDDLE: 3,
+    MID: 3,
+    BOTTOM: 4,
+    BOT: 4,
+    UTILITY: 5,
+    SUPPORT: 5,
+  };
+  return [...(participants ?? [])].sort((left, right) => {
+    const leftTeam = left.team_id ?? 999;
+    const rightTeam = right.team_id ?? 999;
+    if (leftTeam !== rightTeam) return leftTeam - rightTeam;
+    const leftPosition = positionOrder[left.team_position || left.individual_position] ?? 99;
+    const rightPosition = positionOrder[right.team_position || right.individual_position] ?? 99;
+    return leftPosition - rightPosition;
+  });
 }
 
 /**
@@ -304,6 +426,95 @@ function setActiveView(viewName) {
 }
 
 /**
+ * Finds the player currently selected in the dashboard state.
+ *
+ * Parameters:
+ * ----------
+ * preferredIdentity : object | null
+ *   Riot ID payload that should be selected after refreshing the player list.
+ *
+ * Returns:
+ * -------
+ * object | undefined
+ *   Selected player row when one exists.
+ */
+function getSelectedPlayer() {
+  return state.players.find((player) => player.id === state.selectedPlayerId);
+}
+
+/**
+ * Copies the selected player's Riot ID values into the sync form.
+ *
+ * Parameters:
+ * ----------
+ * None
+ *
+ * Returns:
+ * -------
+ * void
+ *   The function mutates the form fields for game name, tag line, and platform route.
+ */
+function syncSelectedPlayerToForm() {
+  const player = getSelectedPlayer();
+  if (!player) {
+    return;
+  }
+
+  form.elements.game_name.value = player.game_name ?? "";
+  form.elements.tag_line.value = player.tag_line ?? "";
+  const platformRoute = String(player.platform_route ?? "br1").toLowerCase();
+  const routeOption = [...form.elements.platform_route.options].find((option) => option.value === platformRoute);
+  if (!routeOption) {
+    form.elements.platform_route.add(new Option(platformRoute.toUpperCase(), platformRoute));
+  }
+  form.elements.platform_route.value = platformRoute;
+}
+
+/**
+ * Normalizes one Riot ID segment for identity comparisons.
+ *
+ * Parameters:
+ * ----------
+ * value : unknown
+ *   Game name or tag line value.
+ *
+ * Returns:
+ * -------
+ * string
+ *   Canonical comparison key with whitespace removed and lowercase letters.
+ */
+function normalizeRiotIdPart(value) {
+  return String(value ?? "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Finds a tracked player matching a submitted Riot ID payload.
+ *
+ * Parameters:
+ * ----------
+ * identity : object
+ *   Submitted game name, tag line, and platform route.
+ *
+ * Returns:
+ * -------
+ * object | undefined
+ *   Matching tracked player when present in local state.
+ */
+function findPlayerByIdentity(identity) {
+  const gameName = normalizeRiotIdPart(identity.game_name);
+  const tagLine = normalizeRiotIdPart(identity.tag_line);
+  const platformRoute = String(identity.platform_route ?? "br1").trim().toLowerCase();
+  return state.players.find(
+    (player) =>
+      normalizeRiotIdPart(player.game_name) === gameName &&
+      normalizeRiotIdPart(player.tag_line) === tagLine &&
+      String(player.platform_route ?? "").trim().toLowerCase() === platformRoute,
+  );
+}
+
+/**
  * Sends a JSON request to the backend API.
  *
  * Parameters:
@@ -326,6 +537,9 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     throw new Error(payload.detail || `HTTP ${response.status}`);
+  }
+  if (response.status === 204) {
+    return null;
   }
   return response.json();
 }
@@ -397,7 +611,9 @@ function renderPlayers(players) {
           <th>Riot ID</th>
           <th>Região</th>
           <th>Nível</th>
+          <th>Zoar derrota</th>
           <th>Atualizado</th>
+          <th>Ações</th>
         </tr>
       </thead>
       <tbody>
@@ -408,7 +624,23 @@ function renderPlayers(players) {
                 <td>${escapeHtml(player.game_name)}#${escapeHtml(player.tag_line)}</td>
                 <td>${escapeHtml(player.platform_route.toUpperCase())}</td>
                 <td>${formatNumber(player.summoner_level)}</td>
+                <td>
+                  <label class="loss-mock-toggle">
+                    <input
+                      type="checkbox"
+                      data-player-mock-toggle
+                      data-player-id="${player.id}"
+                      ${player.mock_on_loss ? "checked" : ""}
+                    />
+                    <span>${player.mock_on_loss ? "Ativo" : "Off"}</span>
+                  </label>
+                </td>
                 <td>${formatDate(player.updated_at)}</td>
+                <td>
+                  <button class="table-action danger-action" type="button" data-player-delete data-player-id="${player.id}">
+                    Remover
+                  </button>
+                </td>
               </tr>
             `,
           )
@@ -463,7 +695,7 @@ function renderMatches(matches) {
               <tr class="${match.match_id === state.selectedMatchId ? "selected-row" : ""}" data-match-id="${escapeHtml(match.match_id)}">
                 <td>${escapeHtml(match.match_id)}</td>
                 <td>${escapeHtml(match.champion_name ?? "-")}</td>
-                <td>${escapeHtml(match.game_mode ?? "-")} ${match.queue_id ? `(${match.queue_id})` : ""}</td>
+                <td>${escapeHtml(formatQueueName(match.queue_id))}</td>
                 <td>${formatNumber(match.kills)}/${formatNumber(match.deaths)}/${formatNumber(match.assists)}</td>
                 <td>${formatNumber(totalCs(match))}</td>
                 <td>${formatNumber(match.total_damage_dealt_to_champions)}</td>
@@ -530,13 +762,14 @@ function renderTeams(teams) {
     return '<div class="empty compact">Sem dados de times.</div>';
   }
 
+  const sortedTeams = [...teams].sort((left, right) => (left.team_id ?? 999) - (right.team_id ?? 999));
+
   return `
     <div class="table-wrap detail-table">
       <table>
         <thead>
           <tr>
             <th>Time</th>
-            <th>Resultado</th>
             <th>Kills</th>
             <th>Dragões</th>
             <th>Barões</th>
@@ -546,12 +779,11 @@ function renderTeams(teams) {
           </tr>
         </thead>
         <tbody>
-          ${teams
+          ${sortedTeams
             .map(
               (team) => `
-                <tr>
+                <tr class="team-row ${resultRowClass(team.win)}">
                   <td>${escapeHtml(formatTeamSide(team.team_id))}</td>
-                  <td><span class="result ${team.win ? "win" : "loss"}">${formatResult(team.win)}</span></td>
                   <td>${formatNumber(team.champion_kills)}</td>
                   <td>${formatNumber(team.dragon_kills)}</td>
                   <td>${formatNumber(team.baron_kills)}</td>
@@ -586,6 +818,37 @@ function renderParticipants(participants) {
     return '<div class="empty compact">Sem dados de participantes.</div>';
   }
 
+  const sortedParticipants = sortParticipantsByTeam(participants);
+  let previousTeamId = null;
+  const participantRows = sortedParticipants
+    .map((participant) => {
+      const divider =
+        participant.team_id !== previousTeamId
+          ? `
+            <tr class="team-divider ${participant.team_id === 100 ? "team-divider-blue" : "team-divider-red"}">
+              <td colspan="10">${escapeHtml(formatTeamSide(participant.team_id))}</td>
+            </tr>
+          `
+          : "";
+      previousTeamId = participant.team_id;
+      return `
+        ${divider}
+        <tr class="participant-row ${resultRowClass(participant.win)}">
+          <td>${escapeHtml(participant.riot_id_game_name || participant.summoner_name || "Desconhecido")}${participant.riot_id_tagline ? `#${escapeHtml(participant.riot_id_tagline)}` : ""}</td>
+          <td>${escapeHtml(formatTeamSide(participant.team_id))}</td>
+          <td>${escapeHtml(participant.champion_name ?? "-")}</td>
+          <td>${escapeHtml(participant.team_position || participant.individual_position || "-")}</td>
+          <td>${formatNumber(participant.kills)}/${formatNumber(participant.deaths)}/${formatNumber(participant.assists)}</td>
+          <td>${formatNumber(totalCs(participant))}</td>
+          <td>${formatNumber(participant.total_damage_dealt_to_champions)}</td>
+          <td>${formatNumber(participant.vision_score)}</td>
+          <td>${formatNumber(participant.gold_earned)}</td>
+          <td><span class="result ${participant.win ? "win" : "loss"}">${formatResult(participant.win)}</span></td>
+        </tr>
+      `;
+    })
+    .join("");
+
   return `
     <div class="table-wrap detail-table">
       <table>
@@ -604,24 +867,7 @@ function renderParticipants(participants) {
           </tr>
         </thead>
         <tbody>
-          ${participants
-            .map(
-              (participant) => `
-                <tr>
-                  <td>${escapeHtml(participant.riot_id_game_name || participant.summoner_name || "Desconhecido")}${participant.riot_id_tagline ? `#${escapeHtml(participant.riot_id_tagline)}` : ""}</td>
-                  <td>${escapeHtml(formatTeamSide(participant.team_id))}</td>
-                  <td>${escapeHtml(participant.champion_name ?? "-")}</td>
-                  <td>${escapeHtml(participant.team_position || participant.individual_position || "-")}</td>
-                  <td>${formatNumber(participant.kills)}/${formatNumber(participant.deaths)}/${formatNumber(participant.assists)}</td>
-                  <td>${formatNumber(totalCs(participant))}</td>
-                  <td>${formatNumber(participant.total_damage_dealt_to_champions)}</td>
-                  <td>${formatNumber(participant.vision_score)}</td>
-                  <td>${formatNumber(participant.gold_earned)}</td>
-                  <td><span class="result ${participant.win ? "win" : "loss"}">${formatResult(participant.win)}</span></td>
-                </tr>
-              `,
-            )
-            .join("")}
+          ${participantRows}
         </tbody>
       </table>
     </div>
@@ -809,7 +1055,11 @@ function describeTimelineEvent(event, participantMap) {
   if (event.event_type === "CHAMPION_KILL") {
     const killer = formatParticipantLabel(participantMap.get(event.killer_id), event.killer_id);
     const victim = formatParticipantLabel(participantMap.get(event.victim_id), event.victim_id);
-    return `${killer} matou ${victim}`;
+    const assistants = (event.assisting_participant_ids ?? [])
+      .map((participantId) => formatParticipantLabel(participantMap.get(participantId), participantId))
+      .filter((label) => label !== "-");
+    const assistText = assistants.length ? `Assistência: ${assistants.join(", ")}` : "Sem assistência";
+    return `Abate: ${killer}. Morte: ${victim}. ${assistText}.`;
   }
   if (event.event_type === "ELITE_MONSTER_KILL") {
     const killer = formatParticipantLabel(participantMap.get(event.killer_id), event.killer_id);
@@ -988,7 +1238,7 @@ function renderMatchDetail(detail, timeline = null) {
       </div>
       <div>
         <span>Mapa/Fila</span>
-        <strong>${formatNumber(detail.map_id)} / ${formatNumber(detail.queue_id)}</strong>
+        <strong>${escapeHtml(formatMapQueue(detail))}</strong>
       </div>
     </div>
 
@@ -1038,15 +1288,60 @@ async function loadMatchDetail(matchId) {
  *   Local database ID of the tracked player.
  * offset : number
  *   Number of ordered matches to skip before loading the next page.
+ * limit : number
+ *   Maximum number of matches to load.
  *
  * Returns:
  * -------
  * Promise<Array<object>>
  *   Match rows returned by the backend.
  */
-async function loadMatchesPage(playerId, offset) {
-  return request(`/partidas/jogador/${playerId}?limit=${MATCH_PAGE_SIZE}&offset=${offset}`);
+async function loadMatchesPage(playerId, offset, limit = MATCH_PAGE_SIZE) {
+  return request(`/partidas/jogador/${playerId}?limit=${limit}&offset=${offset}`);
 }
+
+
+/**
+ * Updates the playful loss notification flag for one tracked player.
+ *
+ * Parameters:
+ * ----------
+ * playerId : number
+ *   Local database ID of the tracked player.
+ * enabled : boolean
+ *   Whether loss-mock notifications should be enabled.
+ *
+ * Returns:
+ * -------
+ * Promise<object>
+ *   Updated player returned by PATCH /jogadores/{id}.
+ */
+async function updatePlayerLossMock(playerId, enabled) {
+  return request(`/jogadores/${playerId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ mock_on_loss: enabled }),
+  });
+}
+
+/**
+ * Deletes one tracked player and its locally stored data.
+ *
+ * Parameters:
+ * ----------
+ * playerId : number
+ *   Local database ID of the tracked player.
+ *
+ * Returns:
+ * -------
+ * Promise<null>
+ *   Resolves when the backend returns an empty success response.
+ */
+async function deletePlayer(playerId) {
+  return request(`/jogadores/${playerId}`, {
+    method: "DELETE",
+  });
+}
+
 
 /**
  * Loads the next page of matches for the selected player.
@@ -1066,10 +1361,26 @@ async function loadMoreMatches() {
   }
 
   setStatus("Carregando mais partidas...");
-  const nextMatches = await loadMatchesPage(state.selectedPlayerId, state.matchOffset);
+  let nextMatches = await loadMatchesPage(state.selectedPlayerId, state.matchOffset);
+  let nextOffset = state.matchOffset + nextMatches.length;
+  let apiLoadedOlderMatches = [];
+
+  if (nextMatches.length < MATCH_PAGE_SIZE) {
+    setStatus("Buscando mais partidas antigas na Riot API...");
+    apiLoadedOlderMatches = await request(`/partidas/jogador/${state.selectedPlayerId}/carregar-mais`, {
+      method: "POST",
+    });
+    if (apiLoadedOlderMatches.length) {
+      const remainingSlots = MATCH_PAGE_SIZE - nextMatches.length;
+      const olderStoredMatches = await loadMatchesPage(state.selectedPlayerId, nextOffset, remainingSlots);
+      nextMatches = [...nextMatches, ...olderStoredMatches];
+      nextOffset += olderStoredMatches.length;
+    }
+  }
+
   state.matches = [...state.matches, ...nextMatches];
-  state.matchOffset += nextMatches.length;
-  state.matchesHasMore = nextMatches.length === MATCH_PAGE_SIZE;
+  state.matchOffset = nextOffset;
+  state.matchesHasMore = nextMatches.length === MATCH_PAGE_SIZE || apiLoadedOlderMatches.length > 0;
   renderMatches(state.matches);
   setStatus(
     nextMatches.length
@@ -1096,6 +1407,7 @@ async function loadPlayerData(playerId) {
   state.selectedMatchId = null;
   state.matchOffset = 0;
   state.matchesHasMore = false;
+  syncSelectedPlayerToForm();
   renderPlayers(state.players);
   renderMatchDetail(null);
 
@@ -1106,7 +1418,7 @@ async function loadPlayerData(playerId) {
 
   state.matches = matches;
   state.matchOffset = matches.length;
-  state.matchesHasMore = matches.length === MATCH_PAGE_SIZE;
+  state.matchesHasMore = matches.length > 0;
   renderSummary(summary);
   renderMatches(matches);
   if (matches.length) {
@@ -1128,10 +1440,11 @@ async function loadPlayerData(playerId) {
  * Promise<void>
  *   Resolves after players and selected player data are rendered.
  */
-async function loadPlayers() {
+async function loadPlayers(preferredIdentity = null) {
   state.players = await request("/jogadores");
+  const preferredPlayer = preferredIdentity ? findPlayerByIdentity(preferredIdentity) : null;
   const stillSelected = state.players.some((player) => player.id === state.selectedPlayerId);
-  state.selectedPlayerId = stillSelected ? state.selectedPlayerId : state.players[0]?.id ?? null;
+  state.selectedPlayerId = preferredPlayer?.id ?? (stillSelected ? state.selectedPlayerId : state.players[0]?.id ?? null);
   renderPlayers(state.players);
 
   if (state.selectedPlayerId) {
@@ -1147,7 +1460,59 @@ async function loadPlayers() {
   }
 }
 
+playersContainer.addEventListener("change", async (event) => {
+  const toggle = event.target.closest("[data-player-mock-toggle]");
+  if (!toggle) return;
+
+  const playerId = Number(toggle.dataset.playerId);
+  const enabled = toggle.checked;
+
+  try {
+    setBusy(true);
+    const updatedPlayer = await updatePlayerLossMock(playerId, enabled);
+    state.players = state.players.map((player) => (player.id === updatedPlayer.id ? updatedPlayer : player));
+    renderPlayers(state.players);
+    setStatus(
+      enabled
+        ? `Zoação por derrota ativada para ${updatedPlayer.game_name}#${updatedPlayer.tag_line}.`
+        : `Zoação por derrota desativada para ${updatedPlayer.game_name}#${updatedPlayer.tag_line}.`,
+    );
+  } catch (error) {
+    toggle.checked = !enabled;
+    setStatus(error.message, true);
+  } finally {
+    setBusy(false);
+  }
+});
+
 playersContainer.addEventListener("click", async (event) => {
+  const deleteButton = event.target.closest("[data-player-delete]");
+  if (deleteButton) {
+    const playerId = Number(deleteButton.dataset.playerId);
+    const player = state.players.find((candidate) => candidate.id === playerId);
+    const riotId = player ? `${player.game_name}#${player.tag_line}` : "este jogador";
+    const confirmed = window.confirm(
+      `Remover ${riotId}? Isso apaga as partidas, timeline e notificações salvas desse jogador.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setBusy(true);
+      await deletePlayer(playerId);
+      if (state.selectedPlayerId === playerId) {
+        state.selectedPlayerId = null;
+      }
+      await loadPlayers();
+      setStatus(`${riotId} removido da lista com os dados relacionados.`);
+    } catch (error) {
+      setStatus(error.message, true);
+    } finally {
+      setBusy(false);
+    }
+    return;
+  }
+
+  if (event.target.closest("[data-player-mock-toggle]")) return;
   const row = event.target.closest("tr[data-player-id]");
   if (!row) return;
 
@@ -1216,17 +1581,15 @@ viewTabs.forEach((tab) => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form).entries());
-  data.count = Number(data.count);
-  data.include_timeline = form.elements.include_timeline.checked;
 
   try {
     setBusy(true);
-    setStatus("Sincronizando dados da Riot API...");
+    setStatus("Sincronizando novos jogos da Riot API...");
     await request("/partidas/sync", {
       method: "POST",
       body: JSON.stringify(data),
     });
-    await loadPlayers();
+    await loadPlayers(data);
     setStatus(`Sincronização concluída para ${data.game_name}#${data.tag_line}.`);
   } catch (error) {
     setStatus(error.message, true);

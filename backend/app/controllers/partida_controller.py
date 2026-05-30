@@ -12,6 +12,7 @@ from app.schemas.partida import (
 )
 from app.services.jogador_service import obter_jogador_por_id
 from app.services.partida_service import (
+    carregar_partidas_antigas_jogador,
     listar_partidas_jogador,
     obter_detalhes_partida_por_match_id,
     obter_partida_por_match_id,
@@ -124,15 +125,47 @@ def listar_por_jogador(
     return listar_partidas_jogador(db, jogador_id, limit, offset)
 
 
+@router.post(
+    "/jogador/{jogador_id}/carregar-mais",
+    response_model=list[PartidaResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+def carregar_mais(jogador_id: int, db: Session = Depends(get_db)) -> list[PartidaResponse]:
+    """
+    Collects the next older page of stored matches for one tracked player.
+
+    Parameters:
+    ----------
+    jogador_id : int
+        Primary key of the tracked player.
+    db : Session
+        Database session injected by FastAPI.
+
+    Returns:
+    -------
+    list[PartidaResponse]
+        Serialized older match records collected from Riot API.
+    """
+    jogador = obter_jogador_por_id(db, jogador_id)
+    if jogador is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Jogador não encontrado.")
+    try:
+        return carregar_partidas_antigas_jogador(db, jogador_id, limit=10, include_timeline=True)
+    except RiotAPIError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.post("/sync", response_model=list[PartidaResponse], status_code=status.HTTP_201_CREATED)
 def sincronizar(payload: PartidaSyncRequest, db: Session = Depends(get_db)) -> list[PartidaResponse]:
     """
-    Collects recent Riot matches for one Riot ID.
+    Collects new Riot matches for one Riot ID.
 
     Parameters:
     ----------
     payload : PartidaSyncRequest
-        Riot ID, platform route, and number of matches to collect.
+        Riot ID and platform route to synchronize.
     db : Session
         Database session injected by FastAPI.
 
@@ -143,12 +176,12 @@ def sincronizar(payload: PartidaSyncRequest, db: Session = Depends(get_db)) -> l
     """
     try:
         return sincronizar_partidas_jogador(
-            db,
-            payload.game_name,
-            payload.tag_line,
-            payload.platform_route,
-            payload.count,
-            payload.include_timeline,
+            db=db,
+            game_name=payload.game_name,
+            tag_line=payload.tag_line,
+            platform_route=payload.platform_route,
+            count=10,
+            include_timeline=True,
         )
     except RiotAPIError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc

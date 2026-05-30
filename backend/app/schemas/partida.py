@@ -7,13 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class PartidaSyncRequest(BaseModel):
-    """Input payload for collecting recent matches for one Riot ID."""
+    """Input payload for collecting new matches for one Riot ID."""
 
     game_name: str = Field(..., min_length=3, max_length=16, examples=["Faker"])
     tag_line: str = Field(..., min_length=3, max_length=5, examples=["KR1"])
     platform_route: str = Field(default="br1", min_length=2, max_length=8, examples=["br1"])
-    count: int = Field(default=10, ge=1, le=100)
-    include_timeline: bool = Field(default=True)
 
 
 class PartidaResponse(BaseModel):

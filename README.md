@@ -33,6 +33,45 @@ cp .env.example .env
 
 Edite `.env` e informe `RIOT_API_KEY`.
 
+Para iniciar o bot do Discord junto com a API e receber notificações de jogo ao vivo pelo próprio bot, configure:
+
+```bash
+LIVE_GAME_MONITOR_ENABLED=true
+LIVE_GAME_MONITOR_INTERVAL_SECONDS=30
+LIVE_GAME_NOTIFY_QUEUE_IDS=420,440
+DISCORD_BOT_TOKEN=seu-token-do-bot
+DISCORD_SERVER_ID=id-do-servidor
+DISCORD_NOTIFICATION_CHANNEL_ID=id-do-canal
+DISCORD_BOT_AUTOSTART_ENABLED=true
+DISCORD_BOT_NOTIFICATIONS_ENABLED=true
+DISCORD_BOT_NOTIFICATION_TIMEOUT_SECONDS=10
+```
+
+Nesse modo, o backend inicia `backend/discord-bot/bot.py` no mesmo processo da API. Quando o monitor detectar uma partida ranqueada ao vivo nova, ele chama o bot internamente e o bot publica no canal configurado. O caminho antigo por webhook HTTP foi removido; o Discord bot local é o único destino de notificação. O monitor roda junto com o backend, verifica todos os jogadores salvos a cada 30 segundos por padrão e evita reenviar a mesma partida para o mesmo destino.
+
+Se preferir configurar pelo Discord, rode `/set_notification_channel` no canal que deve receber os alertas. Esse comando salva o canal em `backend/discord-bot/config.json` e tem prioridade sobre `DISCORD_NOTIFICATION_CHANNEL_ID`.
+
+Por padrão, o bot só notifica filas ranqueadas: `420` para Ranked Solo/Duo e `440` para Ranked Flex. Ajuste `LIVE_GAME_NOTIFY_QUEUE_IDS` se quiser testar outras filas.
+
+Payload interno enviado ao bot:
+
+```json
+{
+  "event": "live_game_detected",
+  "player": {
+    "id": 1,
+    "riot_id": "Player#BR1",
+    "platform_route": "br1"
+  },
+  "game": {
+    "game_id": 123456,
+    "map_id": 11,
+    "queue_id": 420
+  },
+  "participants": []
+}
+```
+
 ## Executar API
 
 ```bash
@@ -72,12 +111,21 @@ Com a API em execução, acesse `http://127.0.0.1:8000/`. Os arquivos continuam 
 - `GET /health`
 - `GET /jogadores`
 - `POST /jogadores/sync`
+- `PATCH /jogadores/{jogador_id}`
+- `DELETE /jogadores/{jogador_id}`
 - `GET /jogadores/{jogador_id}/resumo`
+- `GET /jogadores/{jogador_id}/jogo-atual`
 - `GET /partidas/jogador/{jogador_id}`
 - `GET /partidas/{match_id}`
 - `GET /partidas/{match_id}/detalhes`
 - `GET /partidas/{match_id}/timeline`
 - `POST /partidas/sync`
+- `GET /monitoramento/status`
+- `POST /monitoramento/verificar-agora`
+- `POST /monitoramento/check-now`
+- `DELETE /monitoramento/notificacoes/jogador/{jogador_id}`
+
+O bot do Discord também registra os comandos `/check_live_games`, que força o mesmo ciclo de verificação do monitor e responde com o resumo da execução, `/print_state`, que imprime um diagnóstico local com jogadores, links do Discord e settings sem expor tokens, `/set_loss_mock`, que ativa ou desativa a zoação por derrota para um jogador rastreado, `/link_user`, que associa um usuário do Discord a uma conta Riot para marcá-lo com `@` quando essa conta perder, `/unlink_user`, que remove essa associação, `/delete_player`, que remove o jogador e apaga do backend os dados locais relacionados a ele, e `/delete_notification`, que limpa a entrega da última notificação de jogo ao vivo do jogador e força uma nova verificação. Quando `mock_on_loss` está ativo, o monitor verifica o resultado da partida ranqueada detectada depois que ela termina e envia uma mensagem leve de provocação se o jogador perdeu.
 
 ## Dados de partidas
 

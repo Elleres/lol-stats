@@ -1,103 +1,98 @@
 <!doctype html>
 <html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Riot Stats</title>
-    <link rel="stylesheet" href="/static/styles.css" />
-  </head>
-  <body>
-    <main class="app-shell">
-      <section class="toolbar" aria-label="Coleta de partidas">
-        <div>
-          <h1>Riot Stats</h1>
-          <p>Dashboard local conectado ao backend FastAPI.</p>
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Riot Stats</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+
+<body>
+  <main class="app-shell">
+    <section class="toolbar" aria-label="Coleta de partidas">
+      <div>
+        <h1>Riot Stats</h1>
+        <p>Dashboard local conectado ao backend FastAPI.</p>
+      </div>
+      <form id="sync-form" class="sync-form">
+        <label>
+          Nome
+          <input name="game_name" placeholder="maniçoba enjoyer" required minlength="3" maxlength="16" />
+        </label>
+        <label>
+          Tag
+          <input name="tag_line" placeholder="091" required minlength="3" maxlength="5" />
+        </label>
+        <label>
+          Região
+          <select name="platform_route">
+            <option value="br1">BR1</option>
+            <option value="na1">NA1</option>
+            <option value="euw1">EUW1</option>
+            <option value="kr">KR</option>
+          </select>
+        </label>
+        <button id="sync-button" type="submit">Sincronizar novos jogos</button>
+        <button id="refresh-button" class="button-secondary" type="button">Atualizar</button>
+      </form>
+    </section>
+
+    <section class="status-line" id="status-line">API: aguardando consulta.</section>
+
+    <section class="view-tabs" role="tablist" aria-label="Navegação do dashboard">
+      <button class="view-tab active" type="button" role="tab" aria-selected="true" data-view="overview">
+        Visão geral
+      </button>
+      <button class="view-tab" type="button" role="tab" aria-selected="false" data-view="graphs">
+        Gráficos
+      </button>
+    </section>
+
+    <section id="overview-view" class="view-page active-view" data-view-panel="overview">
+      <section class="summary-grid" id="summary-grid" aria-label="Resumo do jogador"></section>
+
+      <section class="layout">
+        <section class="panel">
+          <div class="section-header">
+            <h2>Jogadores</h2>
+            <span id="players-count" class="counter">0</span>
+          </div>
+          <div id="players" class="table-wrap"></div>
+        </section>
+        <section class="panel">
+          <div class="section-header">
+            <h2>Partidas</h2>
+            <span id="matches-count" class="counter">0</span>
+          </div>
+          <div id="matches" class="table-wrap"></div>
+          <div id="matches-footer" class="panel-footer"></div>
+        </section>
+      </section>
+
+      <section class="panel detail-panel">
+        <div class="section-header">
+          <h2>Detalhes da partida</h2>
+          <span id="detail-label" class="counter">Nenhuma partida</span>
         </div>
-        <form id="sync-form" class="sync-form">
-          <label>
-            Nome
-            <input name="game_name" placeholder="maniçoba enjoyer" required minlength="3" maxlength="16" />
-          </label>
-          <label>
-            Tag
-            <input name="tag_line" placeholder="091" required minlength="3" maxlength="5" />
-          </label>
-          <label>
-            Região
-            <select name="platform_route">
-              <option value="br1">BR1</option>
-              <option value="na1">NA1</option>
-              <option value="euw1">EUW1</option>
-              <option value="kr">KR</option>
-            </select>
-          </label>
-          <label>
-            Partidas
-            <input name="count" type="number" value="10" min="1" max="100" />
-          </label>
-          <label class="checkbox-label">
-            <input name="include_timeline" type="checkbox" checked />
-            Timeline
-          </label>
-          <button id="sync-button" type="submit">Sincronizar</button>
-          <button id="refresh-button" class="button-secondary" type="button">Atualizar</button>
-        </form>
+        <div id="match-detail" class="detail-empty">Nenhuma partida selecionada.</div>
       </section>
+    </section>
 
-      <section class="status-line" id="status-line">API: aguardando consulta.</section>
-
-      <section class="view-tabs" role="tablist" aria-label="Navegação do dashboard">
-        <button class="view-tab active" type="button" role="tab" aria-selected="true" data-view="overview">
-          Visão geral
-        </button>
-        <button class="view-tab" type="button" role="tab" aria-selected="false" data-view="graphs">
-          Gráficos
-        </button>
+    <section id="graphs-view" class="view-page" data-view-panel="graphs" hidden>
+      <section class="panel graphs-panel">
+        <div class="section-header">
+          <h2>Gráficos</h2>
+          <span class="counter">Próxima etapa</span>
+        </div>
+        <div class="graphs-empty">
+          <strong>Sem gráficos configurados.</strong>
+          <span>Os dados de Summoner's Rift já ficam separados para alimentar esta área.</span>
+        </div>
       </section>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
 
-      <section id="overview-view" class="view-page active-view" data-view-panel="overview">
-        <section class="summary-grid" id="summary-grid" aria-label="Resumo do jogador"></section>
-
-        <section class="layout">
-          <section class="panel">
-            <div class="section-header">
-              <h2>Jogadores</h2>
-              <span id="players-count" class="counter">0</span>
-            </div>
-            <div id="players" class="table-wrap"></div>
-          </section>
-          <section class="panel">
-            <div class="section-header">
-              <h2>Partidas</h2>
-              <span id="matches-count" class="counter">0</span>
-            </div>
-            <div id="matches" class="table-wrap"></div>
-            <div id="matches-footer" class="panel-footer"></div>
-          </section>
-        </section>
-
-        <section class="panel detail-panel">
-          <div class="section-header">
-            <h2>Detalhes da partida</h2>
-            <span id="detail-label" class="counter">Nenhuma partida</span>
-          </div>
-          <div id="match-detail" class="detail-empty">Nenhuma partida selecionada.</div>
-        </section>
-      </section>
-
-      <section id="graphs-view" class="view-page" data-view-panel="graphs" hidden>
-        <section class="panel graphs-panel">
-          <div class="section-header">
-            <h2>Gráficos</h2>
-            <span class="counter">Próxima etapa</span>
-          </div>
-          <div class="graphs-empty">
-            <strong>Sem gráficos configurados.</strong>
-            <span>Os dados de Summoner's Rift já ficam separados para alimentar esta área.</span>
-          </div>
-        </section>
-      </section>
-    </main>
-    <script src="/static/app.js"></script>
-  </body>
 </html>
